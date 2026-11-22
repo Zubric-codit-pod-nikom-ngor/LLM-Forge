@@ -464,12 +464,14 @@
 }
 .CustomSlider::-webkit-slider-thumb {
     appearance: none;
-    height: 17px;
-    width: 17px;
+    height: 15px;
+    width: 15px;
     background: #ffb700;
-    border-radius: 50%;
+    border-radius: 7.5px;
     border: 1px #ff8800 solid;
     cursor: pointer;
+    margin: 0;
+    padding: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

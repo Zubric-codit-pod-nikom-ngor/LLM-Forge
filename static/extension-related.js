@@ -39,6 +39,8 @@ let unload = async (e) => {
 
     start_extra_load()
 
+    window.resolveLayout()
+
     let items = []
     Array.from(document.getElementById("viewport-resize-container").children).forEach((item) => {
         if (item.getAttribute("itemext")) {

@@ -1343,6 +1343,7 @@ addEventListener("contextmenu", async (e) => {
     addEventListener("mousemove", listener)
 })
 
+window.resolveLayout = resolveLayout
 window.bounceWhenClicked = bounceWhenClicked
 
 window.isFullyLoaded("MAINPACKAGE-DESIGN_RELATED")

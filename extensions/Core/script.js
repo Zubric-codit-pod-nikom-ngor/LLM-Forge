@@ -619,10 +619,10 @@ function genericEmptyInstancePull(name) {
     newLabel.style.fontSize = "16px"
     newLabel.style.fontWeight = "bold"
     newLabel.classList.add("JetBrainsFont")
-    newLabel.style.whiteSpace = "nowrap"
     newLabel.textContent = name
     newLabel.style.lineHeight = "100%"
     newLabel.style.margin = "0"
+    newLabel.style.lineBreak = "anywhere";
 
     newDiv.style.cursor = "grab"
     newDiv.appendChild(newLabel);
@@ -630,6 +630,16 @@ function genericEmptyInstancePull(name) {
 }
 
 function visualizeAnInstance(name, modelName, instancePull) {
+
+    function syncSlider(slider, min, max) {
+        const pct = (slider.value - min) / (max - min);
+        const w = slider.offsetWidth || 200;
+        const thumbPct = (15 / w) * 100;
+        const gradspec = (thumbPct/2 + pct * (100 - thumbPct)).toFixed(3);
+        slider.style.background =
+            `linear-gradient(to right, #ff4400, #ff9900 ${gradspec}%, #1b1b1b ${gradspec}%, #1b1b1b)`;
+    }
+
     let instanceContainer = document.createElement("div")
     instanceContainer.style.width = "calc(100% - 10px)"
     instanceContainer.style.height = "fit-content"
@@ -665,6 +675,8 @@ function visualizeAnInstance(name, modelName, instancePull) {
     modelDLabel.textContent = modelName
     modelDLabel.style.lineHeight = "100%"
     modelDLabel.style.margin = "0"
+    modelDLabel.style.lineHeight = "120%"
+    modelDLabel.style.lineBreak = "anywhere"
 
     let modelContainer = document.createElement("div")
     modelContainer.style.width = "100%"
@@ -700,10 +712,7 @@ function visualizeAnInstance(name, modelName, instancePull) {
     deepThinkSlider.max = "4"
     deepThinkSlider.value = "0"
     deepThinkSlider.classList.add("CustomSlider")
-    deepThinkSlider.oninput = (e) => {
-        let gradspec = ((1/4)*deepThinkSlider.value*100).toFixed(3);
-        deepThinkSlider.style.background = "linear-gradient(to right, #ff4400, #ff9900 "+gradspec+"%, #1b1b1b "+gradspec+"%, #1b1b1b)"
-    }
+    deepThinkSlider.oninput = (e) => {syncSlider(deepThinkSlider, 0, 4)}
 
     let deepThinkLabel = document.createElement("p")
     deepThinkLabel.style.color = "white"
@@ -785,10 +794,7 @@ function visualizeAnInstance(name, modelName, instancePull) {
     temperatureSlider.max = "100"
     temperatureSlider.value = "1"
     temperatureSlider.classList.add("CustomSlider")
-    temperatureSlider.oninput = (e) => {
-        let gradspec = ((1/100)*temperatureSlider.value*100).toFixed(3);
-        temperatureSlider.style.background = "linear-gradient(to right, #ff4400, #ff9900 "+gradspec+"%, #1b1b1b "+gradspec+"%, #1b1b1b)"
-    }
+    temperatureSlider.oninput = (e) => {syncSlider(temperatureSlider, 1, 100)}
 
     let temperatureLabel = document.createElement("p")
     temperatureLabel.style.color = "white"
@@ -871,10 +877,7 @@ function visualizeAnInstance(name, modelName, instancePull) {
     toppSlider.max = "100"
     toppSlider.value = "1"
     toppSlider.classList.add("CustomSlider")
-    toppSlider.oninput = (e) => {
-        let gradspec = ((1/100)*toppSlider.value*100).toFixed(3);
-        toppSlider.style.background = "linear-gradient(to right, #ff4400, #ff9900 "+gradspec+"%, #1b1b1b "+gradspec+"%, #1b1b1b)"
-    }
+    toppSlider.oninput = (e) => {syncSlider(toppSlider, 1, 100)}
 
     let toppLabel = document.createElement("p")
     toppLabel.style.color = "white"
@@ -957,10 +960,7 @@ function visualizeAnInstance(name, modelName, instancePull) {
     rppSlider.max = "140"
     rppSlider.value = "80"
     rppSlider.classList.add("CustomSlider")
-    rppSlider.oninput = (e) => {
-        let gradspec = ((1/60)*(rppSlider.value-80)*100).toFixed(3);
-        rppSlider.style.background = "linear-gradient(to right, #ff4400, #ff9900 "+gradspec+"%, #1b1b1b "+gradspec+"%, #1b1b1b)"
-    }
+    rppSlider.oninput = (e) => {syncSlider(rppSlider, 80, 140)}
 
     let rppLabel = document.createElement("p")
     rppLabel.style.color = "white"
@@ -1237,6 +1237,7 @@ function visualizeAnInstance(name, modelName, instancePull) {
     instanceWipeButton.style.marginTop = "10px"
     instanceWipeButton.style.marginBottom = "10px"
     instanceWipeButton.style.boxShadow = "0 5px 5px rgba(0,0,0, 0.1)"
+    instanceWipeButton.style.lineBreak = "anywhere"
 
     settingsContainer.appendChild(instanceWipeButton)
 
@@ -1254,6 +1255,11 @@ function visualizeAnInstance(name, modelName, instancePull) {
             "chat_template": (chatTemplateInput.firstElementChild.value) ? chatTemplateInput.firstElementChild.value : NaN,
         }
     }
+
+    // instanceWipeButton.onclick = (e) => {
+    //     console.log(valueGetter())}
+
+    // TODO: implement wiping for instances
 
     return [instanceContainer, valueGetter];
 }
@@ -1536,7 +1542,6 @@ window.EXTENSION_SNIPPET_STARTUP_MUTATION_CALLBACKS.push(
                 if (node.getAttribute("itemext") === "core-modelManager") {
                     let mainContainer = document.getElementById("core-modelManager-mainContainer")
                     let entryContainer = document.getElementById("core-modelManager-entry")
-                    let temp_keys
 
                     entryContainer.addEventListener("dragenter", () => {
                         entryContainer.firstElementChild.classList.add("AuroraRim-rim")
@@ -1558,18 +1563,36 @@ window.EXTENSION_SNIPPET_STARTUP_MUTATION_CALLBACKS.push(
                         e.dataTransfer.dropEffect = 'move';
                     });
 
-                    entryContainer.addEventListener("drop", (e) => {
+                    entryContainer.addEventListener("drop", async (e) => {
                         e.preventDefault();
                         entryContainer.firstElementChild.classList.remove("AuroraRim-rim")
                         entryContainer.classList.remove("AuroraRim")
                         entryContainer.firstElementChild.style.opacity = "0"
                         let data = e.dataTransfer.getData('text/plain')
-                        console.log(data) // TODO: Complete this section once i make an extension for visualizing the path map
+                        console.log(data) // TODO: Complete this section
+
+                        let cpathMap = (await window.pythonPipelineAPI.interactWithPythonPipeline({
+                            "object": "get_path_map","args": [],"kwargs": {}
+                        }))
+
+                        let modelName = Object.keys(cpathMap).at(
+                            Object.values(cpathMap).indexOf(data)
+                        )
+
+                        let instanceName = (await window.pythonPipelineAPI.interactWithPythonPipeline({
+                            "object": "generate_time_hash", "args": [], "kwargs": {}
+                        })).slice(0, 20)
+
+                        let newInstancePull = genericEmptyInstancePull(instanceName)
+                        newInstancePull.draggable = "true";
+                        newInstancePull.addEventListener("dragstart", (e) => {
+                            e.dataTransfer.setData("text/plain", instanceName);
+                        });
+
+                        let [newInstanceContainer, newGetter] = visualizeAnInstance(instanceName, modelName,newInstancePull)
+                        mainContainer.appendChild(newInstanceContainer)
+                        // TODO: implement adding formed instances to the backend pool and configuring them on chatting with the LLM(-s)
                     })
-
-                    let [ instanceContainer, getter ] = visualizeAnInstance("GENERIC MODEL", "SIGMA MODEL", genericEmptyInstancePull("GENERIC MODEL"))
-
-                    mainContainer.appendChild(instanceContainer)
                 }
                 if (node.getAttribute("itemext") === "core-localModelList") {
                     let mainContainer = document.getElementById("core-localModelList-mainContainer");
@@ -1768,6 +1791,7 @@ window.EXTENSION_SNIPPET_STARTUP_MUTATION_CALLBACKS.push(
                                 pathLabel.classList.add("JetBrainsFont")
                                 pathLabel.textContent = past_path_map[key]
                                 pathLabel.draggable = "false"
+                                pathLabel.style.lineBreak = "anywhere"
 
                                 newWrapper.addEventListener("dragstart", (e) => {
                                     e.dataTransfer.setData("text/plain", past_path_map[key]);
@@ -1786,6 +1810,9 @@ window.EXTENSION_SNIPPET_STARTUP_MUTATION_CALLBACKS.push(
 )
 
 // TODO: Implement unload callbacks for modelManager, chatWindow-block and localModelList
+// TODO: look closer on the saving system...
+// TODO: implement context library for models + integrate model chaining into the chatWindow
+// TODO: implement inline versions of some windows
 
 window.EXTENSION_SNIPPET_UNLOAD_MUTATION_CALLBACKS.push((item) => {
     if (item.getAttribute("itemext") === 'core-modelSearch') {
