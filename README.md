@@ -1,9 +1,7 @@
 # LLM Forge
 
----
-
-> **LLM Forge** is my small little side project that is basically an
-exercise for me to try and learn JS along with HTML
+> **LLM Forge** is a project that is basically the most customizeable
+app you'll probably ever see which is made with JS and HTML
 
 ---
 
@@ -93,7 +91,7 @@ There are no restrictions, as long as they do not break anything :)
 2) Make a way to set up the model of your choice
 3) Make a chat window
 4) Add an ability to chain up multiple LLMs to make them all work on the same task (cooperating and validating each other's arguments on the work)
-5) Add an updater and some sort of browsing system ???
+5) Add an updater and some sort of browsing system for contexts???
 
 ---
 
