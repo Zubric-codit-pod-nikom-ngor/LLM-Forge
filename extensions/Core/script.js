@@ -13,6 +13,13 @@ let SVGs = {
 
 let formed_instances = {}
 
+let chatInstances = []
+
+let instanceGetters = {}
+
+let chatDragAndDropers = "";
+
+
 
 window.extendSnapshotStates(() => {
     return {
@@ -465,10 +472,19 @@ function choseChat(item, target_holder, message_holder) {
         node.classList.remove("active")
     }
     item.classList.add("active");
-    message_holder.innerHTML = "";
+    message_holder.appendChild(chatDragAndDropers);
+
+
+    let modelholder = message_holder.parentElement.firstElementChild.lastElementChild;
+    modelholder.innerHTML = "";
+
+    let newRandomSpan = document.createElement("span")
+    newRandomSpan.textContent = "You do not have an instance linked to this chat!"
+
+    modelholder.appendChild(newRandomSpan)
 }
 
-function messageWrap(role) {
+function messageWrap(role, text) {
     let newDiv = document.createElement("div");
     newDiv.classList.add("ChatMessage");
     newDiv.classList.add("MDRenderDivStyle")
@@ -495,6 +511,16 @@ function messageWrap(role) {
 
     newHashtag.textContent = role
 
+    if (text) {
+        newDiv.style.padding = "10px"
+        newDiv.style.color = "white"
+        newDiv.style.fontSize = "12px"
+        newDiv.classList.add('JetBrainsFont');
+        newDiv.style.whiteSpace = "wrap"
+        newDiv.innerHTML = window.MD.parse(text)
+        newDiv.style.cursor = "text"
+    }
+
     let cval = Math.round(Math.random() * 360 - 1)
     newHashtag.style.setProperty("--random-color", "hsl(" + cval + ", 65%, 60%)")
     newHashtag.style.setProperty("--random-color-1", "hsl(" + cval + ", 65%, 45%)")
@@ -509,9 +535,7 @@ function messageWrap(role) {
         lowerContainer.appendChild(newDiv)
         lowerContainer.appendChild(newHashtag)
     } else if (["system","tool"].includes(role)) {
-        newDiv.style.border = "3px dashed #ff9900";
-        newDiv.style.backgroundColor = "#694001";
-        newDiv.style.opacity = "0.7";
+        newDiv.style.border = "4px solid #737373";
         lowerContainer.style.float = "left";
         lowerContainer.appendChild(newDiv)
         lowerContainer.appendChild(newHashtag)
@@ -1243,7 +1267,7 @@ function visualizeAnInstance(name, modelName, instancePull) {
 
     instanceContainer.appendChild(collapseWrap(settingsContainer, name))
 
-    let valueGetter = () => {
+    let valueGetter = async () => {
         return {
             "thinking_type": deepThinkSlider.valueAsNumber,
             "top_p": toppSlider.valueAsNumber / 100,
@@ -1253,6 +1277,7 @@ function visualizeAnInstance(name, modelName, instancePull) {
             "thinking_tokens": thinkingTokenInput.firstElementChild.valueAsNumber,
             "token_limits": tokenInput.firstElementChild.valueAsNumber,
             "chat_template": (chatTemplateInput.firstElementChild.value) ? chatTemplateInput.firstElementChild.value : NaN,
+            "relative_path_map_field": modelName
         }
     }
 
@@ -1262,6 +1287,73 @@ function visualizeAnInstance(name, modelName, instancePull) {
     // TODO: implement wiping for instances
 
     return [instanceContainer, valueGetter];
+}
+
+async function addModelToChat(chatId, modelKey, hyperLabel) {
+    if (!Object.keys(instanceGetters).includes(modelKey)) {
+        window.notify("No instance is wired to this key, something went wrong...")
+        return
+    }
+
+    let getterResult = await instanceGetters[modelKey]()
+
+    let destcallback = async () => {
+        let container = hyperLabel.parentElement
+        hyperLabel.remove();
+        let spanText;
+        if (container.children.length == 2) spanText = "1 Instance bound";
+        else if (container.children.length > 2) spanText = (container.children.length-1)+" Instances bound";
+        else spanText = "No running instances are bound for this chat";
+        container.firstElementChild.textContent = spanText
+        if (chatInstances[chatId].includes(modelKey)) {
+            try {
+                chatInstances[chatId].splice(
+                    chatInstances[chatId].indexOf(modelKey), 1
+                );
+                formed_instances[modelKey] -= 1;
+                if (formed_instances[modelKey] == 0) {
+                    console.log("NO NEW USES OF " + modelKey, "WERE REGISTERED, REMOVING THIS INSTANCE")
+                    console.log(formed_instances)
+                    console.log(await window.pythonPipelineAPI.interactWithPythonPipeline({
+                        "object": "remove_instance", "args": [modelKey],
+                        "kwargs": {}
+                    }))
+                    console.log("MODEL IS COMPLETELY REMOVED")
+                }
+            } catch (e) {
+                window.notify("An error occured during this process. See the logs...")
+                console.error(e)
+            }
+        }
+    }
+
+    try {
+        hyperLabel.style.color = "#4e4e4e"
+        let runResult = await window.pythonPipelineAPI.interactWithPythonPipeline({
+            "object": "generate_instance",
+            "args": [], "kwargs": {
+                ...getterResult,
+                "existing_key": modelKey
+            }
+        })
+        console.log("LOADED A NEW INSTANCE OF "+runResult)
+        hyperLabel.style.background = "linear-gradient(to bottom, #ff9900, #ff4400)";
+        hyperLabel.style.backgroundClip = "text"
+        hyperLabel.style.color = "transparent"
+        hyperLabel.style.fontWeight = "bold"
+        if (!chatInstances.includes(chatId)) {chatInstances[chatId] = []}
+        chatInstances[chatId].push(modelKey)
+        if (!Object.keys(formed_instances).includes(modelKey)) {formed_instances[modelKey] = 0}
+        formed_instances[modelKey] += 1;
+    } catch (error) {
+        hyperLabel.style.color = "#cf0000"
+        window.notify("Could not load this model for some unexplainable reason...")
+        console.log(error)
+    }
+
+    hyperLabel.style.cursor = "pointer"
+    hyperLabel.onclick = destcallback
+    // TODO complete the model manager to have an option not to wipe the instances when they are not used
 }
 
 window.EXTENSION_SNIPPET_STARTUP_MUTATION_CALLBACKS.push(
@@ -1509,7 +1601,8 @@ window.EXTENSION_SNIPPET_STARTUP_MUTATION_CALLBACKS.push(
                 }
                 if (node.getAttribute("itemext") === "core-chatWindow-block") {
                     let header_container = document.getElementById("core-chatWindow-header-holder")
-                    let message_container = header_container.parentElement.parentElement.lastElementChild.firstElementChild
+                    let message_container = header_container.parentElement.parentElement.lastElementChild.children[1]
+                    chatDragAndDropers = message_container.firstElementChild;
                     header_container.id = null
                     for (let header of header_container.children) {
                         if (header.nodeName != "DIV") continue
@@ -1526,18 +1619,80 @@ window.EXTENSION_SNIPPET_STARTUP_MUTATION_CALLBACKS.push(
                         header_container.lastElementChild.before(newdiv)
                     })
 
-                    let new_message1 = messageWrap("user")
-                    new_message1.firstElementChild.lastElementChild.style.width = "400px"
-                    new_message1.firstElementChild.lastElementChild.style.height = "200px"
-                    let new_message2 = messageWrap("assistant")
-                    new_message2.firstElementChild.firstElementChild.style.width = "400px"
-                    new_message2.firstElementChild.firstElementChild.style.height = "200px"
-                    let new_message3 = messageWrap("system")
-                    new_message3.firstElementChild.firstElementChild.style.width = "400px"
-                    new_message3.firstElementChild.firstElementChild.style.height = "200px"
-                    message_container.appendChild(new_message1)
-                    message_container.appendChild(new_message2)
-                    message_container.appendChild(new_message3)
+
+
+                    chatDragAndDropers.firstElementChild.addEventListener("dragover", (e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                    });
+
+                    chatDragAndDropers.firstElementChild.addEventListener("drop", (e) => {
+                        e.preventDefault();
+                        let data = e.dataTransfer.getData('text/plain');
+
+                        let newSpan = document.createElement("span")
+                        newSpan.textContent = data;
+                        newSpan.style.transition = "all 0.25s ease";
+                        let modelholder = message_container.parentElement.firstElementChild.lastElementChild;
+                        modelholder.appendChild(newSpan);
+
+                        let spanText;
+                        if (modelholder.children.length == 2) spanText = "1 Instance bound";
+                        else if (modelholder.children.length > 2) spanText = (modelholder.children.length-1)+" Instances bound";
+                        else spanText = "No running instances are bound for this chat";
+                        modelholder.firstElementChild.textContent = spanText
+
+                        addModelToChat(null, data, newSpan)
+                    })
+
+                    chatDragAndDropers.lastElementChild.addEventListener("dragover", (e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                    });
+
+                    // TODO implement context library
+                    // TODO Fix message rendering
+                    // TODO allow people to move messages in order
+
+                    chatDragAndDropers.lastElementChild.addEventListener("drop", (e) => {
+                        e.preventDefault();
+                        let data = e.dataTransfer.getData('text/plain');
+                        let newGenericMessage = messageWrap("system", data);
+                        message_container.appendChild(newGenericMessage);
+                    })
+
+                    window.addEventListener("dragenter", (e) => {
+                        chatDragAndDropers.style.opacity = "1";
+                        chatDragAndDropers.style.pointerEvents = "auto"
+
+                        chatDragAndDropers.firstElementChild.style.pointerEvents = "auto"
+                        chatDragAndDropers.firstElementChild.style.opacity = "1"
+
+                        chatDragAndDropers.lastElementChild.style.pointerEvents = "auto"
+                        chatDragAndDropers.lastElementChild.style.opacity = "1"
+                    })
+
+                    window.addEventListener("dragend", (e) => {
+                        chatDragAndDropers.style.opacity = "0";
+                        chatDragAndDropers.style.pointerEvents = "none"
+
+                        chatDragAndDropers.firstElementChild.style.pointerEvents = "none"
+                        chatDragAndDropers.firstElementChild.style.opacity = "0"
+
+                        chatDragAndDropers.lastElementChild.style.pointerEvents = "none"
+                        chatDragAndDropers.lastElementChild.style.opacity = "0"
+                    })
+
+                    window.addEventListener("drop", (e) => {
+                        chatDragAndDropers.style.opacity = "0";
+                        chatDragAndDropers.style.pointerEvents = "none"
+
+                        chatDragAndDropers.firstElementChild.style.pointerEvents = "none"
+                        chatDragAndDropers.firstElementChild.style.opacity = "0"
+
+                        chatDragAndDropers.lastElementChild.style.pointerEvents = "none"
+                        chatDragAndDropers.lastElementChild.style.opacity = "0"
+                    })
                 }
                 if (node.getAttribute("itemext") === "core-modelManager") {
                     let mainContainer = document.getElementById("core-modelManager-mainContainer")
@@ -1589,8 +1744,9 @@ window.EXTENSION_SNIPPET_STARTUP_MUTATION_CALLBACKS.push(
                             e.dataTransfer.setData("text/plain", instanceName);
                         });
 
-                        let [newInstanceContainer, newGetter] = visualizeAnInstance(instanceName, modelName,newInstancePull)
+                        let [newInstanceContainer, newGetter] = visualizeAnInstance(instanceName, modelName, newInstancePull)
                         mainContainer.appendChild(newInstanceContainer)
+                        instanceGetters[instanceName] = newGetter
                         // TODO: implement adding formed instances to the backend pool and configuring them on chatting with the LLM(-s)
                     })
                 }

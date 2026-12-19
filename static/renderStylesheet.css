@@ -64,6 +64,15 @@
         #ff4400, #ff9900, #ff4400) 1;
     }
 }
+.MDRenderDivStyle blockquote {
+    border-left: 3px solid #ff4400;
+    border-radius: 7.5px;
+    background-color: rgba(105, 105, 105, 0.3);
+    margin: 0;
+    padding: 5px;
+    padding-left: 10px !important;
+    width: 100%;
+}
 .MDRenderDivStyle h3,
 .MDRenderDivStyle h2,
 .MDRenderDivStyle h4,

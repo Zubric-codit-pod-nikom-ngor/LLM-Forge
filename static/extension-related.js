@@ -754,6 +754,48 @@ function checkDupedId(item) {
     return check(item)
 }
 
+
+let latestReminds = {
+    "cpu": Date.now() -  120_000,
+    "ram": Date.now() -  120_000,
+    "vram": Date.now() - 120_000,
+}
+
+async function hardwareCheck() {
+    while (true) {
+        await window.sleep(5000)
+        let res = await window.pythonPipelineAPI.interactWithPythonPipeline({
+            "object": "get_hardware_stats","args":[],"kwargs":{}
+        })
+
+        if (res["cpu"] >= 90 && latestReminds["cpu"] + 120_000 < Date.now()) {
+            window.notify("Detected high CPU usage ("+res["cpu"]+"%)")
+            latestReminds["cpu"] = Date.now()
+        }
+
+        if (res["ram"][0][0] / res["ram"][2][0] > .75 && latestReminds["ram"] + 120_000 < Date.now()) {
+            if (res["ram"][0][0] / res["ram"][2][0] > .9) {
+                window.notify(res["ram"][0][1] + " (" + (res["ram"][0][0] / res["ram"][2][0] * 100) + "%)" + " RAM used by LLM Forge")
+                window.notify("Are you sure Whatever you're doing is worth it?")
+            } else {
+                window.notify("Detected increased amount of RAM used by LLM Forge (" + res["ram"][0][1] + "; " + (res["ram"][0][0] / res["ram"][2][0] * 100) + "%)")
+            }
+            latestReminds["ram"] = Date.now()
+        } else if ((res["ram"][1][0] - res["ram"][0][0]) / res["ram"][2][0] > .5) {
+            window.notify("Other apps use "+res["ram"][1][1]+" ("+(res["ram"][1][0] / res["ram"][2][0] * 100)+"%) of RAM")
+            window.notify("It is recommended to reduce RAM usage")
+        }
+
+        if (res["vram"][0][0] / res["vram"][1][0] >= .65 && latestReminds["vram"] + 120_000 < Date.now()) {
+            window.notify("Detected high VRAM usage ("+res["vram"][0][1]+"; "+(res["vram"][0][0] / res["vram"][1][0] * 100)+"%)")
+            latestReminds["vram"] = Date.now()
+        }
+    }
+}
+
+hardwareCheck();
+
+
 window.checkDupedId = checkDupedId
 
 const idDupeObs = new MutationObserver(() => {})

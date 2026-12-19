@@ -2,6 +2,7 @@ import os
 import threading
 import warnings
 
+import pynvml
 import tqdm
 import winotify
 
@@ -37,7 +38,19 @@ from tkinter import filedialog
 import tkinter as tk
 import traceback
 import functools
+import subprocess
+import psutil
+import gc
 
+from pynvml import (
+    nvmlDeviceGetHandleByIndex,
+    nvmlDeviceGetMemoryInfo,
+    nvmlInit,
+    nvmlShutdown,
+)
+
+
+nvmlInit()
 
 
 def load_settings():
@@ -159,23 +172,50 @@ def get_instance_vault():
     return list(model_instance_vault.keys())
 
 def remove_instance(key):
-    traced_key = list(loaded_models_usage_map.keys())[
-        list(loaded_models_usage_map.values()).index(
-            model_instance_vault[key].model
-        )
-    ]; loaded_models_usage_map[traced_key]-=1
+    try:
+        if key not in model_instance_vault:
+            return [False, list(model_instance_vault.keys())]
 
-    del model_instance_vault[key].model
-    del model_instance_vault[key]
-    if key in model_instance_vault:
-        model_instance_vault.pop(key)
+        instance = model_instance_vault[key]
+        target_model = instance.model
+        del model_instance_vault[key]
 
-    if loaded_models_usage_map[traced_key] == 0:
-        del loaded_models_vault[traced_key]
-        if traced_key in loaded_models_vault: loaded_models_vault.pop(traced_key)
-        loaded_models_usage_map.pop(traced_key)
+        traced_key = None
+        for k, v in loaded_models_vault.items():
+            if v is target_model:
+                traced_key = k
+                break
+        if traced_key is None:
+            del instance.model
+            return True
 
-    return key in model_instance_vault
+        loaded_models_usage_map[traced_key] -= 1
+
+        try:
+            del instance.model
+        except: pass
+
+        if loaded_models_usage_map[traced_key] <= 0:
+            loaded_chat = loaded_models_vault.pop(traced_key)
+            loaded_models_usage_map.pop(traced_key, None)
+            try:
+                from accelerate.hooks import remove_hook_from_module
+                remove_hook_from_module(loaded_chat.model, recurse=True)
+            except Exception:
+                pass
+            loaded_chat.model.cpu()
+            del loaded_chat.model
+            del loaded_chat.tokenizer
+            del loaded_chat
+
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+            torch.cuda.ipc_collect()
+
+        return key not in model_instance_vault
+    except Exception as err:
+        return traceback.format_exc()
 
 def generate_instance(
     top_p,
@@ -211,12 +251,14 @@ def generate_instance(
     )
 
     new_key = generate_time_hash()
-    if not existing_key: existing_key = new_key[:]
+    if existing_key: new_key = existing_key[:]
     model_instance_vault[new_key] = new_instance
 
     return new_key
 
 hf_api = huggingface_hub.HfApi()
+
+current_process = psutil.Process()
 
 backed_up_path = pathlib.Path("./backed_up").absolute()
 
@@ -232,6 +274,10 @@ _SIGNIFICANT_BYTES = 1_000
 model_instance_vault = {}
 loaded_models_vault = {}
 loaded_models_usage_map = {}
+gpu_handlers = list(map(
+    lambda i: nvmlDeviceGetHandleByIndex(i),
+    range(pynvml.nvmlDeviceGetCount())
+))
 
 API_KEY = settings["token"]
 huggingface_hub.login(
@@ -482,6 +528,8 @@ class InferenceChat:
             return self.client.chat.completions.create(
                 self.messages, stream=stream, model=self.client.model
             )
+
+# TODO pls just finish the memory cleanup for unloaded instances :(
 
 class LoadedModelChat:
 
@@ -739,7 +787,8 @@ def load_downloaded_model(model_path):
     model_path = pathlib.Path(model_path)
 
     model = transformers.AutoModelForCausalLM.from_pretrained(
-        model_path, trust_remote_code=True
+        model_path, trust_remote_code=True,
+        device_map="auto", torch_dtype="auto"
     )
 
     tokenizer = transformers.AutoTokenizer.from_pretrained(
@@ -868,6 +917,24 @@ def JS_download_implementation(model_name, sizing):
         return [True, 0, str(path.absolute()).replace("\\", "/")]
 
     else: return [False, 0, 0]
+
+def get_hardware_stats():
+    build = {
+        "cpu": psutil.cpu_percent(),
+        "ram": [
+            [round(current_process.memory_info().rss),
+             parse_size(round(current_process.memory_info().rss)).removeprefix("≈ ")],
+            [psutil.virtual_memory().used, parse_size(psutil.virtual_memory().used - current_process.memory_info().rss).removeprefix("≈ ")],
+            [psutil.virtual_memory().total, parse_size(psutil.virtual_memory().total).removeprefix("≈ ")]
+        ],
+        "vram": [
+            [sum(map(lambda i:nvmlDeviceGetMemoryInfo(i).used,gpu_handlers)),
+             parse_size(sum(map(lambda i:nvmlDeviceGetMemoryInfo(i).used,gpu_handlers))).removeprefix("≈ ")],
+            [sum(map(lambda i:nvmlDeviceGetMemoryInfo(i).total,gpu_handlers)),
+             parse_size(sum(map(lambda i:nvmlDeviceGetMemoryInfo(i).total,gpu_handlers))).removeprefix("≈ ")]
+        ]
+    }
+    return build
 
 
 

@@ -21,6 +21,28 @@
     background-color: var(--random-color);
     padding-left: 3px;
     padding-right: 3px;
+    white-space: nowrap !important;
+    line-break: normal !important;
+}
+
+.DarkGradientBorder {
+    border-width: 0 !important;
+    border-image: none !important;
+    border-style: solid !important;
+    /*border-image: linear-gradient(to top, #3c3c3c, #838383) !important;*/
+}
+.DarkGradientBorder::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 2px;
+    background: linear-gradient(to top, #474747, #838383);
+    mask:
+        linear-gradient(#000 0, #000 0) content-box,
+        linear-gradient(#000 0, #000 0);
+    mask-composite: exclude;
+    pointer-events: none;
 }
 
 .Star {
@@ -43,6 +65,31 @@
     height: fit-content;
     width: fit-content;
     white-space: normal;
+}
+
+.ChatSelectedModelList {
+    & * {
+        line-height: 16px;
+        white-space: nowrap;
+        color: white;
+        font-size: 12px;
+        text-align: left;
+        vertical-align: central;
+        background-color: #242424;
+        border: #404040 solid 2px;
+        border-radius: 50vmin !important;
+        padding: 4px;
+        padding-left: 10px !important;
+        padding-right: 10px !important;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+    }
+}
+
+.HyperNoWrap {
+    & * {
+        white-space: wrap;
+        line-break: anywhere;
+    }
 }
 
 .ChatHeader {
